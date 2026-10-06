@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "local-mac-search-rag"
+version = "0.1.0"
+description = "Local-first RAG search over ~/Documents and ~/Desktop"
+requires-python = ">=3.14"
+dependencies = [
+    "langchain>=1.4",
+    "langchain-community>=0.4",
+    "langchain-ollama>=1.1",
+    "langchain-text-splitters>=1.1",
+    "chromadb>=1.5",
+    "pypdf>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
