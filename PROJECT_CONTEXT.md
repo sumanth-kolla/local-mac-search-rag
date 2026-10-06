@@ -70,8 +70,11 @@ Actual local project path: `/Users/sumanthkolla/codebase/local-mac-search-rag`.
   - `pypdf==6.19.0`
 - Project skeleton created: `src/mac_rag/__init__.py`, `tests/__init__.py`, `pyproject.toml`, `smoke_test.py`.
 - Smoke test (`python smoke_test.py`): all 6 imports OK — environment is ready.
-- Current milestone: 1 — **complete**.
-- Next milestone: 2 — load a tiny known sample corpus and verify documents are readable.
+- Current milestone: 2 — **complete**.
+- Loader: `load_sample.py` reads `.txt` and `.md` files using Python's built-in `open()` and wraps content in `langchain_core.documents.Document` objects directly — no `langchain-community` dependency needed for plain text.
+- Deprecation note: `langchain-community` is being sunset; avoided it for file loading by using `langchain_core.documents.Document` directly.
+- Sample corpus: 3 files in `sample_data/` (apple.txt 316 chars, coffee.txt 469 chars, solar_system.md 494 chars); all load correctly with source metadata.
+- Next milestone: 3 — split documents into chunks and inspect chunk size, boundaries, and overlap.
 
 ## Verification Checklist
 
