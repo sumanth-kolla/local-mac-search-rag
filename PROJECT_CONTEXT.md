@@ -74,7 +74,11 @@ Actual local project path: `/Users/sumanthkolla/codebase/local-mac-search-rag`.
 - Loader: `load_sample.py` reads `.txt` and `.md` files using Python's built-in `open()` and wraps content in `langchain_core.documents.Document` objects directly — no `langchain-community` dependency needed for plain text.
 - Deprecation note: `langchain-community` is being sunset; avoided it for file loading by using `langchain_core.documents.Document` directly.
 - Sample corpus: 3 files in `sample_data/` (apple.txt 316 chars, coffee.txt 469 chars, solar_system.md 494 chars); all load correctly with source metadata.
-- Next milestone: 3 — split documents into chunks and inspect chunk size, boundaries, and overlap.
+- Milestone 4 complete: `embed_and_store.py` embeds 5 chunks with `nomic-embed-text`, stores in ChromaDB (`chroma_db/`). Retrieval verified for 3 queries.
+- Milestone 5 complete: `ask.py` implements full RAG loop — retrieves top-3 chunks, builds grounded prompt, sends to `llama3.2:3b`, prints cited answer. All 4 test questions answered correctly, including Mars weather returning "I don't know" (hallucination prevention verified).
+- `langchain-chroma==1.1.0` added as standalone integration package.
+- `.gitignore` added covering `.venv/`, `__pycache__/`, `chroma_db/`, `.DS_Store`.
+- Next milestone: 6 — interactive CLI so the user can type any question and get a cited answer in a loop.
 
 ## Verification Checklist
 
