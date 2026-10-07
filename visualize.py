@@ -21,7 +21,7 @@ from mpl_toolkits.mplot3d import Axes3D  # noqa: F401  registers 3D projection
 # ── Settings ──────────────────────────────────────────────────────────────────
 
 CHROMA_DIR = Path(__file__).parent / "chroma_db"
-COLLECTION  = "sample_corpus"          # change to "mac_documents" after indexing
+COLLECTION  = "mac_documents"          # change to "mac_documents" after indexing
 
 # ── Load raw data from ChromaDB ───────────────────────────────────────────────
 
@@ -65,6 +65,16 @@ COLORS = [
 ]
 
 
+def clean_preview(text: str, max_length: int = 50) -> str:
+    """Return a short, literal-safe label for a document chunk."""
+    preview = text[:max_length]
+    cleaned = "".join(
+        character if character.isprintable() else " "
+        for character in preview
+    )
+    return " ".join(cleaned.split())
+
+
 def plot_3d(coords: np.ndarray, texts: list[str], sources: list[str]) -> None:
     # Assign a color to each unique source file
     unique_sources = sorted(set(sources))
@@ -93,8 +103,14 @@ def plot_3d(coords: np.ndarray, texts: list[str], sources: list[str]) -> None:
 
     # Annotate each point with a short text preview
     for i, (x, y, z) in enumerate(coords):
-        preview = texts[i][:50].replace("\n", " ")
-        ax.text(x, y, z, f"  {preview}", fontsize=6, color="white", alpha=0.7)
+        preview = clean_preview(texts[i])
+        ax.text(
+            x, y, z, f"  {preview}",
+            fontsize=6,
+            color="white",
+            alpha=0.7,
+            parse_math=False,
+        )
 
     # Style
     ax.set_title(

@@ -37,6 +37,7 @@ EMBEDDING_MODEL = "nomic-embed-text"
 CHUNK_SIZE      = 400
 CHUNK_OVERLAP   = 80
 MAX_FILE_BYTES  = 5 * 1024 * 1024   # skip files larger than 5 MB
+BATCH_SIZE      = 100
 
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".pdf"}
 
@@ -122,6 +123,18 @@ def scan(folders: list[Path], report: IndexReport) -> list[Document]:
 
     return docs
 
+# ── Text quality filter ──────────────────────────────────────────────────────
+
+MIN_PRINTABLE_RATIO = 0.85   # chunks below this fraction are likely garbled PDF
+
+def is_readable_text(text: str) -> bool:
+    """Return True if text is mostly human-readable, not binary garbage."""
+    if not text or len(text) < 10:
+        return False
+    printable = sum(1 for c in text if c.isprintable() or c in '\n\r\t')
+    return (printable / len(text)) >= MIN_PRINTABLE_RATIO
+
+
 # ── Split ─────────────────────────────────────────────────────────────────────
 
 def split_documents(docs: list[Document]) -> list[Document]:
@@ -130,7 +143,31 @@ def split_documents(docs: list[Document]) -> list[Document]:
         chunk_overlap=CHUNK_OVERLAP,
         separators=["\n\n", "\n", " ", ""],
     )
-    return splitter.split_documents(docs)
+    all_chunks = splitter.split_documents(docs)
+    # Drop chunks that are garbled (e.g. from corrupted PDFs)
+    clean = [c for c in all_chunks if is_readable_text(c.page_content)]
+    dropped = len(all_chunks) - len(clean)
+    if dropped:
+        print(f"  Dropped {dropped} garbled chunk(s) (corrupted PDF content)")
+    return clean
+
+def batch_documents(documents: list[Document], batch_size: int):
+    for start in range(0, len(documents), batch_size):
+        yield documents[start:start + batch_size]
+
+
+def store_documents_in_batches(vectorstore, documents: list[Document], batch_size: int) -> None:
+    total_batches = (len(documents) + batch_size - 1) // batch_size
+
+    for batch_number, batch in enumerate(
+        batch_documents(documents, batch_size), start=1
+    ):
+        print(
+            f"  Embedding and storing batch {batch_number}/{total_batches} "
+            f"({len(batch)} chunks)..."
+        )
+        vectorstore.add_documents(batch)
+
 
 # ── Embed + store ─────────────────────────────────────────────────────────────
 
@@ -148,13 +185,13 @@ def build_vectorstore(chunks: list[Document]) -> None:
     )
     existing.delete_collection()
 
-    # Build fresh.
-    Chroma.from_documents(
-        documents=chunks,
-        embedding=embeddings,
+    # Create a fresh collection, then add manageable batches.
+    vectorstore = Chroma(
         collection_name=COLLECTION,
+        embedding_function=embeddings,
         persist_directory=str(CHROMA_DIR),
     )
+    store_documents_in_batches(vectorstore, chunks, BATCH_SIZE)
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 

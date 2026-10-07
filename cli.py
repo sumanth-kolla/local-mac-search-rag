@@ -10,6 +10,7 @@ Exit with: quit  |  exit  |  Ctrl-C
 IMPORTANT: Ollama must be running (ollama serve).
 """
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -38,6 +39,18 @@ Answer:"""
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Ask questions about your locally indexed documents."
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print retrieved chunks and the prompt sent to the local LLM.",
+    )
+    return parser.parse_args(argv)
+
+
 def load_vectorstore() -> Chroma:
     embeddings = OllamaEmbeddings(model=EMBEDDING_MODEL)
     return Chroma(
@@ -47,7 +60,26 @@ def load_vectorstore() -> Chroma:
     )
 
 
-def answer(question: str, vectorstore: Chroma, llm: OllamaLLM) -> None:
+def format_debug_info(chunks, prompt: str) -> str:
+    """Format the exact retrieval context and LLM prompt for local inspection."""
+    lines = ["\n── Debug: retrieved chunks ──────────────────────────────"]
+    for i, chunk in enumerate(chunks, start=1):
+        lines.append(f"\n[{i}] {chunk.metadata['source']}")
+        lines.append(chunk.page_content)
+    lines.extend([
+        "\n── Debug: prompt sent to LLM ─────────────────────────────",
+        prompt,
+        "── End debug ──────────────────────────────────────────────",
+    ])
+    return "\n".join(lines)
+
+
+def answer(
+    question: str,
+    vectorstore: Chroma,
+    llm: OllamaLLM,
+    debug: bool = False,
+) -> None:
     # Retrieve
     retriever = vectorstore.as_retriever(search_kwargs={"k": TOP_K})
     chunks = retriever.invoke(question)
@@ -61,6 +93,8 @@ def answer(question: str, vectorstore: Chroma, llm: OllamaLLM) -> None:
 
     # Generate
     prompt = PROMPT_TEMPLATE.format(context=context, question=question)
+    if debug:
+        print(format_debug_info(chunks, prompt))
     response = llm.invoke(prompt)
 
     # Print answer
@@ -92,6 +126,7 @@ EXIT_WORDS = {"quit", "exit", "q", "bye"}
 
 
 def main() -> None:
+    args = parse_args()
     print(BANNER)
 
     # Fail fast if the database doesn't exist yet
@@ -118,7 +153,7 @@ def main() -> None:
             print("Goodbye.")
             break
 
-        answer(question, vectorstore, llm)
+        answer(question, vectorstore, llm, debug=args.debug)
 
 
 if __name__ == "__main__":
