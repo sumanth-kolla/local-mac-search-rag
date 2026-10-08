@@ -40,6 +40,11 @@ Build or rebuild the catalogue explicitly:
 python catalog_index.py
 ```
 
+During card creation, the terminal prints `Card current/total: filename (elapsed)`
+before each local-model call. If a run needs to be stopped, `Ctrl-C` interrupts
+the current model request before Chroma is replaced; rerun the command to start
+the catalogue build again.
+
 Search once from the command line:
 
 ```bash

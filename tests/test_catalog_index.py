@@ -87,6 +87,27 @@ class DocumentCardTests(unittest.TestCase):
         self.assertEqual(cards[0].metadata["suffix"], ".md")
         self.assertEqual(cards[0].metadata["summary_version"], 1)
 
+    def test_card_creation_prints_position_filename_and_elapsed_time(self):
+        source = Document(
+            page_content="Tax records and annual deductions.",
+            metadata={
+                "source": "/Users/me/Documents/tax-notes.md",
+                "suffix": ".md",
+            },
+        )
+        output = io.StringIO()
+        timestamps = iter([10.0, 12.5])
+
+        with redirect_stdout(output):
+            build_catalog_documents(
+                [source],
+                RecordingLLM(),
+                IndexReport(),
+                clock=lambda: next(timestamps),
+            )
+
+        self.assertIn("Card 1/1: tax-notes.md (2.5s)", output.getvalue())
+
     def test_long_document_uses_section_notes_before_final_card(self):
         source = Document(
             page_content="x" * (DIRECT_CARD_MAX_CHARS + 1),

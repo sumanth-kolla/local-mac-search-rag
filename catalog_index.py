@@ -1,6 +1,7 @@
 """Build a local semantic catalogue with one generated card per document."""
 
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -100,12 +101,18 @@ def build_document_card(document: Document, llm) -> str:
 
 
 def build_catalog_documents(
-    documents: list[Document], llm, report: IndexReport
+    documents: list[Document], llm, report: IndexReport, clock=time.monotonic
 ) -> list[Document]:
     """Return one card document per source that the local model can summarize."""
     cards = []
-    for document in documents:
+    started_at = clock()
+    for number, document in enumerate(documents, start=1):
         path, filename = document_details(document)
+        elapsed_seconds = clock() - started_at
+        print(
+            f"  Card {number}/{len(documents)}: {filename} ({elapsed_seconds:.1f}s)",
+            flush=True,
+        )
         try:
             card = build_document_card(document, llm)
         except Exception as exc:
