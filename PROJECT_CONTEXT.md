@@ -89,10 +89,19 @@ personal files, start Ollama, or create a persistent Chroma database.
 ./.venv/bin/python -m unittest discover -s tests -v
 ```
 
-After the automated suite is green, run `python catalog_index.py`, search for
-a topic from a document you know exists, then try an unrelated topic. Observe
-that indexing calls the local chat model to make cards, whereas each finder
-search uses only embeddings plus Chroma retrieval.
+After the automated suite is green, run this manual learning exercise:
+
+```bash
+python catalog_index.py
+python finder.py "a topic from a known document"
+python finder.py "unrelated topic"
+```
+
+The first finder query should place a known path near the top. The unrelated
+query may still return close paths, but should display the low-confidence
+warning when its best score is below the threshold. Observe that indexing calls
+the local chat model once per file to make cards, whereas each finder search
+uses only embeddings plus Chroma retrieval.
 
 ## Setup Facts
 
