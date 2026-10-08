@@ -1,6 +1,6 @@
 import unittest
 
-from visualize import clean_preview
+from visualize import clean_preview, source_name
 
 
 class CleanPreviewTests(unittest.TestCase):
@@ -8,6 +8,9 @@ class CleanPreviewTests(unittest.TestCase):
         text = "Price is $25\x00\nnext line"
 
         self.assertEqual(clean_preview(text, max_length=50), "Price is $25 next line")
+
+    def test_source_label_uses_catalogue_path_metadata(self):
+        self.assertEqual(source_name({"path": "/docs/tax.pdf"}), "tax.pdf")
 
 
 if __name__ == "__main__":

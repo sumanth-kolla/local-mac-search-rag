@@ -1,12 +1,12 @@
 """
 visualize.py — 3D scatter plot of ChromaDB embeddings.
 
-Opens the sample_corpus collection, pulls all stored vectors (768D),
+Opens the document_catalog collection, pulls all stored vectors (768D),
 compresses to 3D using PCA (numpy only — no sklearn needed), and shows
 an interactive 3D scatter plot you can rotate with the mouse.
 
-Each dot = one chunk. Color = which source file it came from.
-Hover labels show the first 60 chars of the chunk text.
+Each dot = one document card. Color = which source file it came from.
+Labels show the first 60 chars of the generated card.
 
 Run with: python visualize.py
 """
@@ -21,7 +21,7 @@ from mpl_toolkits.mplot3d import Axes3D  # noqa: F401  registers 3D projection
 # ── Settings ──────────────────────────────────────────────────────────────────
 
 CHROMA_DIR = Path(__file__).parent / "chroma_db"
-COLLECTION  = "mac_documents"          # change to "mac_documents" after indexing
+COLLECTION  = "document_catalog"
 
 # ── Load raw data from ChromaDB ───────────────────────────────────────────────
 
@@ -29,7 +29,7 @@ def load_from_chroma() -> tuple[np.ndarray, list[str], list[str]]:
     """
     Returns:
         embeddings  — shape (n_chunks, 768)
-        texts       — chunk text for each row
+        texts       — document-card text for each row
         sources     — filename for each row
     """
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
@@ -39,9 +39,14 @@ def load_from_chroma() -> tuple[np.ndarray, list[str], list[str]]:
 
     embeddings = np.array(result["embeddings"], dtype=np.float32)  # (n, 768)
     texts      = result["documents"]
-    sources    = [Path(m["source"]).name for m in result["metadatas"]]
+    sources    = [source_name(metadata) for metadata in result["metadatas"]]
 
     return embeddings, texts, sources
+
+
+def source_name(metadata: dict) -> str:
+    """Return a compact file label from document-catalogue metadata."""
+    return Path(metadata["path"]).name
 
 # ── PCA: 768D → 3D using only numpy ──────────────────────────────────────────
 
@@ -66,7 +71,7 @@ COLORS = [
 
 
 def clean_preview(text: str, max_length: int = 50) -> str:
-    """Return a short, literal-safe label for a document chunk."""
+    """Return a short, literal-safe label for a document card."""
     preview = text[:max_length]
     cleaned = "".join(
         character if character.isprintable() else " "
@@ -114,7 +119,7 @@ def plot_3d(coords: np.ndarray, texts: list[str], sources: list[str]) -> None:
 
     # Style
     ax.set_title(
-        f"ChromaDB embeddings — {len(texts)} chunks\n"
+        f"ChromaDB embeddings — {len(texts)} document cards\n"
         f"PCA: 768D → 3D  (collection: {COLLECTION})",
         color="white", fontsize=11, pad=12,
     )
@@ -142,7 +147,7 @@ def plot_3d(coords: np.ndarray, texts: list[str], sources: list[str]) -> None:
 def main() -> None:
     print(f"Loading embeddings from collection '{COLLECTION}'...")
     embeddings, texts, sources = load_from_chroma()
-    print(f"  {len(texts)} chunks loaded, each with {embeddings.shape[1]} dimensions")
+    print(f"  {len(texts)} document cards loaded, each with {embeddings.shape[1]} dimensions")
 
     print("Compressing 768D → 3D with PCA...")
     coords = pca_3d(embeddings)
