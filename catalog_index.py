@@ -1,10 +1,22 @@
 """Build a local semantic catalogue with one generated card per document."""
 
+import sys
+from collections import Counter
 from pathlib import Path
 
+from langchain_chroma import Chroma
 from langchain_core.documents import Document
+from langchain_ollama import OllamaEmbeddings, OllamaLLM
 
-from index import IndexReport
+from index import (
+    BATCH_SIZE,
+    CHROMA_DIR,
+    EMBEDDING_MODEL,
+    SCAN_DIRS,
+    IndexReport,
+    scan,
+    store_documents_in_batches,
+)
 
 
 DIRECT_CARD_MAX_CHARS = 12_000
@@ -85,3 +97,70 @@ def build_catalog_documents(
             )
         )
     return cards
+
+
+def delete_collection(collection_name: str, embeddings, chroma_factory) -> None:
+    try:
+        chroma_factory(
+            collection_name=collection_name,
+            embedding_function=embeddings,
+            persist_directory=str(CHROMA_DIR),
+        ).delete_collection()
+    except ValueError:
+        pass
+
+
+def build_catalog_vectorstore(cards: list[Document], embeddings, chroma_factory=Chroma) -> None:
+    """Replace both phase-1 collections with a fresh document catalogue."""
+    delete_collection("mac_documents", embeddings, chroma_factory)
+    delete_collection("document_catalog", embeddings, chroma_factory)
+    vectorstore = chroma_factory(
+        collection_name="document_catalog",
+        embedding_function=embeddings,
+        persist_directory=str(CHROMA_DIR),
+    )
+    store_documents_in_batches(vectorstore, cards, BATCH_SIZE)
+
+
+def print_catalog_report(report: IndexReport, card_count: int) -> None:
+    print("\n── Catalogue Report ──────────────────────────────────────")
+    print(f"  Files loaded : {len(report.loaded)}")
+    print(f"  Cards stored : {card_count}")
+    print(f"  Files skipped: {len(report.skipped)}")
+    print(f"  Files failed : {len(report.failed)}")
+
+    if report.failed:
+        print("\n  Failed files (check these manually):")
+        for path, error in report.failed:
+            print(f"    ✗ {path.name}: {error}")
+
+    if report.skipped:
+        print("\n  Skipped breakdown:")
+        for reason, count in Counter(reason for _, reason in report.skipped).most_common():
+            print(f"    {count:>4}  {reason}")
+
+
+def main() -> None:
+    print("\n── Step 1: Scan ──────────────────────────────────────────")
+    report = IndexReport()
+    documents = scan(SCAN_DIRS, report)
+    if not documents:
+        print("\nNo readable documents found in ~/Documents or ~/Desktop.")
+        sys.exit(1)
+
+    print(f"\n  Loaded {len(documents)} file(s) successfully.")
+    print("\n── Step 2: Create document cards ─────────────────────────")
+    cards = build_catalog_documents(documents, OllamaLLM(model="llama3.2:3b"), report)
+    print(f"  Created {len(cards)} document card(s).")
+
+    if cards:
+        print("\n── Step 3: Embed + Store ─────────────────────────────────")
+        build_catalog_vectorstore(cards, OllamaEmbeddings(model=EMBEDDING_MODEL))
+        print("  ✓ Cards stored in collection 'document_catalog'")
+
+    print_catalog_report(report, len(cards))
+    print('\n  Run  python finder.py "search text"  to find documents.\n')
+
+
+if __name__ == "__main__":
+    main()
