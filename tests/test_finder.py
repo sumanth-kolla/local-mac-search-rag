@@ -1,11 +1,20 @@
 import io
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
+import chromadb
 from langchain_core.documents import Document
 
-from finder import CatalogUnavailable, format_results, main, parse_args, search_catalog
+from finder import (
+    CatalogUnavailable,
+    format_results,
+    load_catalog,
+    main,
+    parse_args,
+    search_catalog,
+)
 
 
 class FakeStore:
@@ -78,6 +87,15 @@ class FinderTests(unittest.TestCase):
             main(["tax"])
 
         self.assertIn("python catalog_index.py", output.getvalue())
+
+    def test_damaged_catalogue_is_reported_as_unavailable(self):
+        with patch("finder.CHROMA_DIR", Path(".")), \
+             patch(
+                 "finder.chromadb.PersistentClient",
+                 side_effect=chromadb.errors.InternalError("database damaged"),
+             ):
+            with self.assertRaises(CatalogUnavailable):
+                load_catalog()
 
 
 if __name__ == "__main__":

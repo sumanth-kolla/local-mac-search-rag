@@ -21,6 +21,8 @@ from index import (
 
 DIRECT_CARD_MAX_CHARS = 12_000
 SECTION_MAX_CHARS = 6_000
+SECTION_NOTE_MAX_CHARS = 1_200
+SECTION_NOTES_PER_REDUCTION = 6
 SUMMARY_VERSION = 1
 
 
@@ -55,6 +57,31 @@ Section {number}:
 Section notes:"""
 
 
+def reduce_notes_prompt(notes: str) -> str:
+    return f"""Combine bounded notes into one concise note for a later document card.
+Retain the main topics, facts, and likely search terms. Do not quote the notes.
+
+Bounded notes:
+{notes}
+
+Combined note:"""
+
+
+def bounded_note(note: str) -> str:
+    return note.strip()[:SECTION_NOTE_MAX_CHARS]
+
+
+def reduce_notes(notes: list[str], llm) -> str:
+    """Recursively reduce notes so the final model prompt remains bounded."""
+    while len(notes) > 1:
+        reduced = []
+        for start in range(0, len(notes), SECTION_NOTES_PER_REDUCTION):
+            group = notes[start:start + SECTION_NOTES_PER_REDUCTION]
+            reduced.append(bounded_note(llm.invoke(reduce_notes_prompt("\n\n".join(group)))))
+        notes = reduced
+    return notes[0]
+
+
 def build_document_card(document: Document, llm) -> str:
     """Generate a single searchable card without placing raw source in Chroma."""
     path, filename = document_details(document)
@@ -67,9 +94,9 @@ def build_document_card(document: Document, llm) -> str:
     for start in range(0, len(text), SECTION_MAX_CHARS):
         section = text[start:start + SECTION_MAX_CHARS]
         number = start // SECTION_MAX_CHARS + 1
-        notes.append(llm.invoke(section_note_prompt(section, number)).strip())
+        notes.append(bounded_note(llm.invoke(section_note_prompt(section, number))))
 
-    return llm.invoke(final_card_prompt(path, filename, "\n\n".join(notes))).strip()
+    return llm.invoke(final_card_prompt(path, filename, reduce_notes(notes, llm))).strip()
 
 
 def build_catalog_documents(
@@ -153,10 +180,14 @@ def main() -> None:
     cards = build_catalog_documents(documents, OllamaLLM(model="llama3.2:3b"), report)
     print(f"  Created {len(cards)} document card(s).")
 
-    if cards:
-        print("\n── Step 3: Embed + Store ─────────────────────────────────")
-        build_catalog_vectorstore(cards, OllamaEmbeddings(model=EMBEDDING_MODEL))
-        print("  ✓ Cards stored in collection 'document_catalog'")
+    if not cards:
+        print_catalog_report(report, 0)
+        print("\nNo document cards could be created; the existing catalogue was left unchanged.")
+        sys.exit(1)
+
+    print("\n── Step 3: Embed + Store ─────────────────────────────────")
+    build_catalog_vectorstore(cards, OllamaEmbeddings(model=EMBEDDING_MODEL))
+    print("  ✓ Cards stored in collection 'document_catalog'")
 
     print_catalog_report(report, len(cards))
     print('\n  Run  python finder.py "search text"  to find documents.\n')

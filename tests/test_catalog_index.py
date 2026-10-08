@@ -1,5 +1,8 @@
+import io
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from langchain_core.documents import Document
 
@@ -7,9 +10,13 @@ from catalog_index import (
     BATCH_SIZE,
     DIRECT_CARD_MAX_CHARS,
     IndexReport,
+    SECTION_MAX_CHARS,
+    SECTION_NOTE_MAX_CHARS,
+    SECTION_NOTES_PER_REDUCTION,
     build_catalog_documents,
     build_catalog_vectorstore,
     build_document_card,
+    main,
 )
 
 
@@ -28,6 +35,21 @@ class FailingOnceLLM(RecordingLLM):
             self.prompts.append(prompt)
             raise RuntimeError("model unavailable")
         return super().invoke(prompt)
+
+
+class AlwaysFailingLLM:
+    def invoke(self, _prompt):
+        raise RuntimeError("model unavailable")
+
+
+class ExpandingSectionNoteLLM(RecordingLLM):
+    def invoke(self, prompt):
+        self.prompts.append(prompt)
+        if "Section notes:" in prompt:
+            return "n" * (SECTION_NOTE_MAX_CHARS * 2)
+        if "Final document card:" in prompt:
+            return "final card"
+        return "reduced note"
 
 
 class RecordingChroma:
@@ -82,6 +104,24 @@ class DocumentCardTests(unittest.TestCase):
         self.assertIn("section notes", llm.prompts[0].lower())
         self.assertIn("final document card", llm.prompts[-1].lower())
 
+    def test_long_document_reduces_expanded_notes_in_bounded_groups(self):
+        source = Document(
+            page_content="x" * (SECTION_MAX_CHARS * (SECTION_NOTES_PER_REDUCTION + 1)),
+            metadata={"source": "/tmp/large.txt", "suffix": ".txt"},
+        )
+        llm = ExpandingSectionNoteLLM()
+
+        build_document_card(source, llm)
+
+        reduction_prompts = [
+            prompt for prompt in llm.prompts if "Combine bounded notes" in prompt
+        ]
+        self.assertTrue(reduction_prompts)
+        self.assertTrue(all(
+            len(prompt) <= SECTION_NOTE_MAX_CHARS * SECTION_NOTES_PER_REDUCTION + 1_000
+            for prompt in reduction_prompts
+        ))
+
     def test_card_failure_is_recorded_and_later_files_are_kept(self):
         bad_source = Document(
             page_content="bad source",
@@ -117,6 +157,24 @@ class DocumentCardTests(unittest.TestCase):
             [len(batch) for batch in RecordingChroma.instances[2].batches],
             [BATCH_SIZE, 1],
         )
+
+    def test_main_exits_without_replacing_catalogue_when_all_cards_fail(self):
+        source = Document(
+            page_content="unavailable model source",
+            metadata={"source": "/tmp/unavailable.md", "suffix": ".md"},
+        )
+        output = io.StringIO()
+
+        with patch("catalog_index.scan", return_value=[source]), \
+             patch("catalog_index.OllamaLLM", return_value=AlwaysFailingLLM()), \
+             patch("catalog_index.build_catalog_vectorstore") as store_cards, \
+             redirect_stdout(output), \
+             self.assertRaises(SystemExit) as exit_error:
+            main()
+
+        self.assertEqual(exit_error.exception.code, 1)
+        store_cards.assert_not_called()
+        self.assertIn("No document cards could be created", output.getvalue())
 
 
 if __name__ == "__main__":

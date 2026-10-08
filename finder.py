@@ -32,14 +32,13 @@ def load_catalog() -> Chroma:
 
     try:
         chromadb.PersistentClient(path=str(CHROMA_DIR)).get_collection(COLLECTION)
-    except (ValueError, chromadb.errors.NotFoundError) as exc:
+        return Chroma(
+            collection_name=COLLECTION,
+            embedding_function=OllamaEmbeddings(model=EMBEDDING_MODEL),
+            persist_directory=str(CHROMA_DIR),
+        )
+    except (ValueError, chromadb.errors.ChromaError) as exc:
         raise CatalogUnavailable() from exc
-
-    return Chroma(
-        collection_name=COLLECTION,
-        embedding_function=OllamaEmbeddings(model=EMBEDDING_MODEL),
-        persist_directory=str(CHROMA_DIR),
-    )
 
 
 def search_catalog(query: str, vectorstore, limit: int = TOP_K) -> list[tuple[object, float]]:
