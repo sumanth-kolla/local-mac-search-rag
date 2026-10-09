@@ -112,6 +112,19 @@ warning when its best score is below the threshold. Observe that indexing calls
 the local chat model once per file to make cards, whereas each finder search
 uses only embeddings plus Chroma retrieval.
 
+## Verified Local Run
+
+- The catalogue was built from `~/Documents/PD`, and finder searches returned
+  usable file-path results.
+- A second unchanged indexing run loaded 146 files and reported:
+
+  ```text
+  Indexed: 0  Unchanged: 146  Removed: 0
+  ```
+
+  This confirms the local content-hash cache skipped all LLM card generation
+  and embedding work for unchanged files.
+
 ## Setup Facts
 
 - Mac: Apple-silicon MacBook Air with 16 GB memory.

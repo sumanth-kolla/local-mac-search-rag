@@ -210,6 +210,7 @@ class DocumentCardTests(unittest.TestCase):
         output = io.StringIO()
 
         with patch("catalog_index.scan", return_value=[source]), \
+             patch("catalog_index.Chroma", return_value=RecordingCatalog([], [])), \
              patch("catalog_index.OllamaLLM", return_value=AlwaysFailingLLM()), \
              patch("catalog_index.build_catalog_vectorstore") as store_cards, \
              redirect_stdout(output), \
