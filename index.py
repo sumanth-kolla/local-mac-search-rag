@@ -1,7 +1,7 @@
 """
-Milestone 7 — Index ~/Documents and ~/Desktop.
+Milestone 7 — Index ~/Documents/PD.
 
-Scans both folders recursively, loads supported file types, splits into
+Scans that folder recursively, loads supported file types, splits into
 chunks, embeds with nomic-embed-text, and stores in ChromaDB.
 
 Supported formats: .txt  .md  .pdf
@@ -27,8 +27,7 @@ from pypdf import PdfReader
 # ── Settings ──────────────────────────────────────────────────────────────────
 
 SCAN_DIRS = [
-    Path.home() / "Documents",
-    Path.home() / "Desktop",
+    Path.home() / "Documents" / "PD",
 ]
 
 CHROMA_DIR      = Path(__file__).parent / "chroma_db"
@@ -115,7 +114,11 @@ def scan(folders: list[Path], report: IndexReport) -> list[Document]:
                     continue
                 docs.append(Document(
                     page_content=text,
-                    metadata={"source": str(path), "suffix": path.suffix.lower()},
+                    metadata={
+                        "source": str(path),
+                        "suffix": path.suffix.lower(),
+                        "modified_at_ns": str(path.stat().st_mtime_ns),
+                    },
                 ))
                 report.loaded.append(path)
             except Exception as exc:
@@ -222,8 +225,8 @@ def main() -> None:
     docs = scan(SCAN_DIRS, report)
 
     if not docs:
-        print("\nNo documents found to index. Check that ~/Documents or "
-              "~/Desktop contain .txt, .md, or .pdf files.")
+        print("\nNo documents found to index. Check that ~/Documents/PD "
+              "contains .txt, .md, or .pdf files.")
         sys.exit(1)
 
     print(f"\n  Loaded {len(docs)} file(s) successfully.")

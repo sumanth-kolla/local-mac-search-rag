@@ -2,6 +2,8 @@
 
 import sys
 import time
+from dataclasses import dataclass
+from hashlib import sha256
 from collections import Counter
 from pathlib import Path
 
@@ -27,9 +29,32 @@ SECTION_NOTES_PER_REDUCTION = 6
 SUMMARY_VERSION = 1
 
 
+@dataclass
+class SyncSummary:
+    indexed: int = 0
+    unchanged: int = 0
+    deleted: int = 0
+
+
 def document_details(document: Document) -> tuple[str, str]:
     path = document.metadata["source"]
     return path, Path(path).name
+
+
+def source_fingerprint(document: Document) -> str:
+    return sha256(document.page_content.encode("utf-8")).hexdigest()
+
+
+def catalog_id(path: str) -> str:
+    return sha256(path.encode("utf-8")).hexdigest()
+
+
+def existing_catalog_by_path(vectorstore) -> dict[str, dict]:
+    records = vectorstore.get(include=["metadatas"])
+    return {
+        metadata["path"]: {"id": record_id, **metadata}
+        for record_id, metadata in zip(records["ids"], records["metadatas"])
+    }
 
 
 def final_card_prompt(path: str, filename: str, material: str) -> str:
@@ -126,11 +151,44 @@ def build_catalog_documents(
                     "path": path,
                     "filename": filename,
                     "suffix": document.metadata["suffix"],
+                    "content_hash": source_fingerprint(document),
+                    "modified_at_ns": document.metadata.get("modified_at_ns", "unknown"),
                     "summary_version": SUMMARY_VERSION,
                 },
             )
         )
     return cards
+
+
+def sync_catalog_documents(documents: list[Document], llm, report: IndexReport, vectorstore) -> SyncSummary:
+    """Create cards only for changed sources and remove records for deleted paths."""
+    existing = existing_catalog_by_path(vectorstore)
+    current_paths = {document.metadata["source"] for document in documents}
+    changed = []
+    summary = SyncSummary()
+
+    for document in documents:
+        path = document.metadata["source"]
+        if existing.get(path, {}).get("content_hash") == source_fingerprint(document):
+            summary.unchanged += 1
+        else:
+            changed.append(document)
+
+    cards = build_catalog_documents(changed, llm, report)
+    if cards:
+        vectorstore.add_documents(
+            cards,
+            ids=[catalog_id(card.metadata["path"]) for card in cards],
+        )
+        summary.indexed = len(cards)
+
+    stale_ids = [
+        record["id"] for path, record in existing.items() if path not in current_paths
+    ]
+    if stale_ids:
+        vectorstore.delete(ids=stale_ids)
+        summary.deleted = len(stale_ids)
+    return summary
 
 
 def delete_collection(collection_name: str, embeddings, chroma_factory) -> None:
@@ -179,24 +237,37 @@ def main() -> None:
     report = IndexReport()
     documents = scan(SCAN_DIRS, report)
     if not documents:
-        print("\nNo readable documents found in ~/Documents or ~/Desktop.")
+        print("\nNo readable documents found in ~/Documents/PD.")
         sys.exit(1)
 
     print(f"\n  Loaded {len(documents)} file(s) successfully.")
+    embeddings = OllamaEmbeddings(model=EMBEDDING_MODEL)
+    vectorstore = Chroma(
+        collection_name="document_catalog",
+        embedding_function=embeddings,
+        persist_directory=str(CHROMA_DIR),
+    )
+    existing = existing_catalog_by_path(vectorstore)
     print("\n── Step 2: Create document cards ─────────────────────────")
-    cards = build_catalog_documents(documents, OllamaLLM(model="llama3.2:3b"), report)
-    print(f"  Created {len(cards)} document card(s).")
+    if not existing:
+        cards = build_catalog_documents(documents, OllamaLLM(model="llama3.2:3b"), report)
+        if not cards:
+            print_catalog_report(report, 0)
+            print("\nNo document cards could be created; the existing catalogue was left unchanged.")
+            sys.exit(1)
+        print("\n── Step 3: Embed + Store ─────────────────────────────────")
+        build_catalog_vectorstore(cards, embeddings)
+        summary = SyncSummary(indexed=len(cards))
+    else:
+        summary = sync_catalog_documents(
+            documents, OllamaLLM(model="llama3.2:3b"), report, vectorstore
+        )
 
-    if not cards:
-        print_catalog_report(report, 0)
-        print("\nNo document cards could be created; the existing catalogue was left unchanged.")
-        sys.exit(1)
-
-    print("\n── Step 3: Embed + Store ─────────────────────────────────")
-    build_catalog_vectorstore(cards, OllamaEmbeddings(model=EMBEDDING_MODEL))
-    print("  ✓ Cards stored in collection 'document_catalog'")
-
-    print_catalog_report(report, len(cards))
+    print(
+        f"  Indexed: {summary.indexed}  Unchanged: {summary.unchanged}  "
+        f"Removed: {summary.deleted}"
+    )
+    print_catalog_report(report, summary.indexed + summary.unchanged)
     print('\n  Run  python finder.py "search text"  to find documents.\n')
 
 

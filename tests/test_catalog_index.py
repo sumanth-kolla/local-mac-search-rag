@@ -16,7 +16,10 @@ from catalog_index import (
     build_catalog_documents,
     build_catalog_vectorstore,
     build_document_card,
+    existing_catalog_by_path,
     main,
+    source_fingerprint,
+    sync_catalog_documents,
 )
 
 
@@ -66,6 +69,23 @@ class RecordingChroma:
 
     def add_documents(self, documents):
         self.batches.append(documents)
+
+
+class RecordingCatalog:
+    def __init__(self, ids, metadatas):
+        self.ids = ids
+        self.metadatas = metadatas
+        self.added = []
+        self.deleted = []
+
+    def get(self, include):
+        return {"ids": self.ids, "metadatas": self.metadatas}
+
+    def add_documents(self, documents, ids):
+        self.added.append((documents, ids))
+
+    def delete(self, ids):
+        self.deleted.extend(ids)
 
 
 class DocumentCardTests(unittest.TestCase):
@@ -196,6 +216,44 @@ class DocumentCardTests(unittest.TestCase):
         self.assertEqual(exit_error.exception.code, 1)
         store_cards.assert_not_called()
         self.assertIn("No document cards could be created", output.getvalue())
+
+    def test_existing_catalogue_is_keyed_by_path_with_its_chroma_id(self):
+        catalog = RecordingCatalog(
+            ["record-1"],
+            [{"path": "/tmp/unchanged.md", "content_hash": "abc"}],
+        )
+
+        existing = existing_catalog_by_path(catalog)
+
+        self.assertEqual(existing["/tmp/unchanged.md"]["id"], "record-1")
+
+    def test_sync_reuses_unchanged_card_and_indexes_only_new_file(self):
+        unchanged = Document(
+            page_content="same content",
+            metadata={"source": "/tmp/unchanged.md", "suffix": ".md"},
+        )
+        new = Document(
+            page_content="new content",
+            metadata={"source": "/tmp/new.md", "suffix": ".md"},
+        )
+        catalog = RecordingCatalog(
+            ["old-record", "deleted-record"],
+            [
+                {"path": "/tmp/unchanged.md", "content_hash": source_fingerprint(unchanged)},
+                {"path": "/tmp/deleted.md", "content_hash": "old"},
+            ],
+        )
+        llm = RecordingLLM()
+
+        summary = sync_catalog_documents(
+            [unchanged, new], llm, IndexReport(), catalog
+        )
+
+        self.assertEqual(summary.unchanged, 1)
+        self.assertEqual(summary.indexed, 1)
+        self.assertEqual(len(llm.prompts), 1)
+        self.assertEqual(catalog.added[0][0][0].metadata["path"], "/tmp/new.md")
+        self.assertEqual(catalog.deleted, ["deleted-record"])
 
 
 if __name__ == "__main__":

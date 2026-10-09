@@ -11,7 +11,7 @@ Project folder: `/Users/sumanthkolla/codebase/local-mac-search-rag`.
 
 ## Current Phase-1 Architecture
 
-1. `catalog_index.py` scans `~/Documents` and `~/Desktop` for `.txt`, `.md`,
+1. `catalog_index.py` scans `~/Documents/PD` recursively for `.txt`, `.md`,
    and text-based `.pdf` files.
 2. Each readable source becomes one locally generated document card containing
    its filename, absolute path, topic, detailed summary, key concepts, and
@@ -19,7 +19,9 @@ Project folder: `/Users/sumanthkolla/codebase/local-mac-search-rag`.
 3. Long files are reduced to section notes before the final card, so the local
    model is not sent an oversized prompt.
 4. Chroma stores only those cards in the `document_catalog` collection; it
-   does not store raw document content in this phase.
+   does not store raw document content in this phase. Each record also stores
+   a content hash and modification timestamp, allowing unchanged files to
+   reuse their existing card and embedding on later runs.
 5. `finder.py` embeds the user's query with `nomic-embed-text` and retrieves
    matching cards. It makes no LLM call while searching.
 
@@ -77,7 +79,7 @@ ollama serve
 
 ## Source Rules
 
-- Folders: `~/Documents` and `~/Desktop` only.
+- Folder: `~/Documents/PD` and all its subfolders only.
 - Formats: `.txt`, `.md`, and text-based `.pdf`.
 - Hidden, unsupported, oversized, empty, corrupted, encrypted, and
   unsuccessfully summarized files are skipped or reported without aborting
