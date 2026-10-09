@@ -15,7 +15,9 @@ Project folder: `/Users/sumanthkolla/codebase/local-mac-search-rag`.
    and text-based `.pdf` files.
 2. Each readable source becomes one locally generated document card containing
    its filename, absolute path, topic, detailed summary, key concepts, and
-   likely search terms.
+   likely search terms. Before embedding, the stored card is deterministically
+   prefixed with its filename and folder path, so those search terms never
+   depend on the LLM including them.
 3. Long files are reduced to section notes before the final card, so the local
    model is not sent an oversized prompt.
 4. Chroma stores only those cards in the `document_catalog` collection; it

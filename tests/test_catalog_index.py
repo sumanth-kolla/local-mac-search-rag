@@ -13,6 +13,7 @@ from catalog_index import (
     SECTION_MAX_CHARS,
     SECTION_NOTE_MAX_CHARS,
     SECTION_NOTES_PER_REDUCTION,
+    SUMMARY_VERSION,
     build_catalog_documents,
     build_catalog_vectorstore,
     build_document_card,
@@ -101,11 +102,13 @@ class DocumentCardTests(unittest.TestCase):
         cards = build_catalog_documents([source], RecordingLLM(), IndexReport())
 
         self.assertEqual(len(cards), 1)
-        self.assertEqual(cards[0].page_content, "A locally generated document card.")
+        self.assertIn("File name: tax-notes.md", cards[0].page_content)
+        self.assertIn("Folder path: /Users/me/Documents", cards[0].page_content)
+        self.assertIn("A locally generated document card.", cards[0].page_content)
         self.assertEqual(cards[0].metadata["path"], "/Users/me/Documents/tax-notes.md")
         self.assertEqual(cards[0].metadata["filename"], "tax-notes.md")
         self.assertEqual(cards[0].metadata["suffix"], ".md")
-        self.assertEqual(cards[0].metadata["summary_version"], 1)
+        self.assertEqual(cards[0].metadata["summary_version"], SUMMARY_VERSION)
 
     def test_card_creation_prints_position_filename_and_elapsed_time(self):
         source = Document(
@@ -220,7 +223,7 @@ class DocumentCardTests(unittest.TestCase):
     def test_existing_catalogue_is_keyed_by_path_with_its_chroma_id(self):
         catalog = RecordingCatalog(
             ["record-1"],
-            [{"path": "/tmp/unchanged.md", "content_hash": "abc"}],
+            [{"path": "/tmp/unchanged.md", "content_hash": "abc", "summary_version": SUMMARY_VERSION}],
         )
 
         existing = existing_catalog_by_path(catalog)
@@ -239,8 +242,12 @@ class DocumentCardTests(unittest.TestCase):
         catalog = RecordingCatalog(
             ["old-record", "deleted-record"],
             [
-                {"path": "/tmp/unchanged.md", "content_hash": source_fingerprint(unchanged)},
-                {"path": "/tmp/deleted.md", "content_hash": "old"},
+                {
+                    "path": "/tmp/unchanged.md",
+                    "content_hash": source_fingerprint(unchanged),
+                    "summary_version": SUMMARY_VERSION,
+                },
+                {"path": "/tmp/deleted.md", "content_hash": "old", "summary_version": SUMMARY_VERSION},
             ],
         )
         llm = RecordingLLM()

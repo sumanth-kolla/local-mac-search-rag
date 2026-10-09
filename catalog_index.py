@@ -26,7 +26,7 @@ DIRECT_CARD_MAX_CHARS = 12_000
 SECTION_MAX_CHARS = 6_000
 SECTION_NOTE_MAX_CHARS = 1_200
 SECTION_NOTES_PER_REDUCTION = 6
-SUMMARY_VERSION = 1
+SUMMARY_VERSION = 2
 
 
 @dataclass
@@ -47,6 +47,11 @@ def source_fingerprint(document: Document) -> str:
 
 def catalog_id(path: str) -> str:
     return sha256(path.encode("utf-8")).hexdigest()
+
+
+def embedding_text(path: str, filename: str, card: str) -> str:
+    """Put filename and folder terms in every card before embedding it."""
+    return f"File name: {filename}\nFolder path: {Path(path).parent}\n\n{card}"
 
 
 def existing_catalog_by_path(vectorstore) -> dict[str, dict]:
@@ -146,7 +151,7 @@ def build_catalog_documents(
 
         cards.append(
             Document(
-                page_content=card,
+                page_content=embedding_text(path, filename, card),
                 metadata={
                     "path": path,
                     "filename": filename,
@@ -169,7 +174,10 @@ def sync_catalog_documents(documents: list[Document], llm, report: IndexReport, 
 
     for document in documents:
         path = document.metadata["source"]
-        if existing.get(path, {}).get("content_hash") == source_fingerprint(document):
+        if (
+            existing.get(path, {}).get("content_hash") == source_fingerprint(document)
+            and existing.get(path, {}).get("summary_version") == SUMMARY_VERSION
+        ):
             summary.unchanged += 1
         else:
             changed.append(document)
