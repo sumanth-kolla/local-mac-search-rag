@@ -22,8 +22,10 @@ Project folder: `/Users/sumanthkolla/codebase/local-mac-search-rag`.
    model is not sent an oversized prompt.
 4. Chroma stores only those cards in the `document_catalog` collection; it
    does not store raw document content in this phase. Each record also stores
-   a content hash and modification timestamp, allowing unchanged files to
-   reuse their existing card and embedding on later runs.
+   a content hash and modification timestamp. The content hash is the cache
+   comparison key; unchanged files reuse their existing card and embedding.
+   The current card format is version 2, which deterministically includes the
+   filename and folder path in the embedding text.
 5. `finder.py` embeds the user's query with `nomic-embed-text` and retrieves
    matching cards. It makes no LLM call while searching.
 
@@ -86,8 +88,9 @@ ollama serve
 - Hidden, unsupported, oversized, empty, corrupted, encrypted, and
   unsuccessfully summarized files are skipped or reported without aborting
   the rest of an index run.
-- Rebuilding intentionally removes the earlier `mac_documents` raw-chunk
-  collection and creates a new `document_catalog` collection.
+- The first catalogue build intentionally removes the earlier `mac_documents`
+  raw-chunk collection and creates `document_catalog`; later runs synchronize
+  only new, changed, and deleted files.
 
 ## Verification and Learning Exercise
 
@@ -131,3 +134,14 @@ uses only embeddings plus Chroma retrieval.
 - Python: 3.14.6 in `.venv`.
 - Ollama: verified with `nomic-embed-text` and `llama3.2:3b` installed.
 - Git: repository initialized on `main`.
+
+## Compact-Chat Handoff
+
+- Date: 2026-10-08.
+- Current Git commit: `1283332` on `main`, synchronized with `origin/main`.
+- Last automated verification: 23 tests passed with
+  `./.venv/bin/python -m unittest discover -s tests -v`.
+- The real `PD` catalogue has 146 unchanged files on the verified second run.
+- If the current Chroma records predate card format version 2, the next index
+  run will refresh them once so filename and folder-path text becomes part of
+  their embeddings; later unchanged runs resume cache reuse.
