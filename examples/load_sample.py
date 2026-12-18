@@ -8,14 +8,14 @@ Uses langchain_core.documents.Document directly (no langchain-community
 dependency) — plain text and markdown files are just text, so Python's
 built-in open() is all we need.
 
-Run with: python load_sample.py
+Run with: python examples/load_sample.py
 """
 
 from pathlib import Path
 
 from langchain_core.documents import Document
 
-SAMPLE_DIR = Path(__file__).parent / "sample_data"
+SAMPLE_DIR = Path(__file__).resolve().parent.parent / "sample_data"
 
 # File extensions we know how to load.
 SUPPORTED_EXTENSIONS = {".txt", ".md"}

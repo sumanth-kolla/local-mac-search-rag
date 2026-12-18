@@ -1,6 +1,6 @@
 """
 Smoke test — verifies that all core dependencies import correctly.
-Run with: python smoke_test.py
+Run with: python examples/smoke_test.py
 Expected output: one "OK" line per library, then "All imports OK".
 """
 

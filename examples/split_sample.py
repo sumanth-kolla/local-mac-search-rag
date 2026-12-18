@@ -5,7 +5,7 @@ Loads the sample corpus, splits each Document into smaller chunks using
 RecursiveCharacterTextSplitter, and prints every chunk so we can inspect
 size, content, and boundaries.
 
-Run with: python split_sample.py
+Run with: python examples/split_sample.py
 """
 
 from pathlib import Path
@@ -15,7 +15,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # ── Loader (same logic as load_sample.py) ────────────────────────────────────
 
-SAMPLE_DIR = Path(__file__).parent / "sample_data"
+SAMPLE_DIR = Path(__file__).resolve().parent.parent / "sample_data"
 SUPPORTED_EXTENSIONS = {".txt", ".md"}
 
 

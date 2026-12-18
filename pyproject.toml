@@ -5,7 +5,7 @@ build-backend = "setuptools.backends.legacy:build"
 [project]
 name = "local-mac-search-rag"
 version = "0.1.0"
-description = "Local-first RAG search over ~/Documents and ~/Desktop"
+description = "Local-first semantic document finder for macOS"
 requires-python = ">=3.14"
 dependencies = [
     "langchain>=1.4",
@@ -13,6 +13,7 @@ dependencies = [
     "langchain-ollama>=1.1",
     "langchain-text-splitters>=1.1",
     "chromadb>=1.5",
+    "langchain-chroma>=0.2",
     "pypdf>=6",
 ]
 

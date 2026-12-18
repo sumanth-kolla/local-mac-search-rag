@@ -7,8 +7,6 @@ searches for a topic and receives likely document paths, relevance scores, and
 short explanations of why they matched. The learning goal remains primary:
 make every layer small enough to inspect, run, and recreate independently.
 
-Project folder: `/Users/sumanthkolla/codebase/local-mac-search-rag`.
-
 ## Current Phase-1 Architecture
 
 1. `catalog_index.py` scans `~/Documents/PD` recursively for `.txt`, `.md`,
@@ -133,15 +131,3 @@ uses only embeddings plus Chroma retrieval.
 - Mac: Apple-silicon MacBook Air with 16 GB memory.
 - Python: 3.14.6 in `.venv`.
 - Ollama: verified with `nomic-embed-text` and `llama3.2:3b` installed.
-- Git: repository initialized on `main`.
-
-## Compact-Chat Handoff
-
-- Date: 2026-10-08.
-- Current Git commit: `1283332` on `main`, synchronized with `origin/main`.
-- Last automated verification: 23 tests passed with
-  `./.venv/bin/python -m unittest discover -s tests -v`.
-- The real `PD` catalogue has 146 unchanged files on the verified second run.
-- If the current Chroma records predate card format version 2, the next index
-  run will refresh them once so filename and folder-path text becomes part of
-  their embeddings; later unchanged runs resume cache reuse.
